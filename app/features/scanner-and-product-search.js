@@ -39,9 +39,29 @@ css.textContent=`#scanPreview.model-camera #scanGuide{inset:36% 6%}
 @keyframes scanToastPop{from{opacity:0;transform:translate(-50%,-46%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @keyframes scanCheckPop{from{opacity:0;transform:scale(.75)}to{opacity:1;transform:scale(1)}}
 @keyframes scanToastOut{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-52%) scale(.98)}}
-@media(prefers-reduced-motion:reduce){.scan-success-toast.toast-pop,.scan-success-toast.toast-pop .scan-toast-mark svg,.scan-success-toast.toast-out{animation:none}}`;
+@media(prefers-reduced-motion:reduce){.scan-success-toast.toast-pop,.scan-success-toast.toast-pop .scan-toast-mark svg,.scan-success-toast.toast-out{animation:none}}
+#scanPreview.scan-locked .scan-beam{animation:none;top:50%;opacity:0;transition:opacity 150ms ease}
+#scanPreview.scan-locked #scanGuide{outline:2px solid #ffe000;outline-offset:-2px}
+#scanPreview .scan-frozen-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}
+#scanDialog.scan-resolving .scan-success-toast.toast-pop{animation:scanToastPop 240ms cubic-bezier(.22,.75,.3,1) both}
+#scanDialog.scan-resolving .scan-success-toast.toast-pop .scan-toast-mark svg{animation:scanCheckPop 240ms 40ms both}
+#scanDialog.scan-resolving .scan-toast-spark{display:none}
+#scanDialog.scan-resolving .scan-toast-mark{width:64px;height:64px;flex-basis:64px}
+#scanDialog.scan-resolving .scan-toast-mark svg{width:36px;height:36px}
+#scanDialog.scan-resolving .scan-toast-copy strong{font-size:22px}
+#scanDialog.scan-resolving .scan-toast-loading.is-complete::after{animation:none;width:100%;transform:none}
+#scanDialog.scan-resolving .scan-success-toast{top:50%;left:50%}
+#scanDialog.scan-leaving{animation:scanDialogExit 200ms cubic-bezier(.4,0,.7,1) both;pointer-events:none}
+#scanDialog.scan-leaving::backdrop{animation:scanBackdropExit 200ms ease both}
+@keyframes scanDialogExit{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.985)}}
+@keyframes scanBackdropExit{to{opacity:0}}
+.scan-product-reveal{animation:scanProductReveal 250ms cubic-bezier(.2,.7,.3,1) both}
+@keyframes scanProductReveal{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#scanDialog.scan-resolving .scan-success-toast.toast-pop,#scanDialog.scan-resolving .scan-success-toast.toast-pop .scan-toast-mark svg,#scanDialog.scan-leaving,#scanDialog.scan-leaving::backdrop,.scan-product-reveal{animation:none!important}#scanPreview.scan-locked .scan-beam{transition:none}}`;
 document.head.appendChild(css);
 var toastTimer,toastExitTimer,toast=null,lastVibration=0,productImageTicket=0;
+var scanCapturedAt=0,scanTransitionTimer=0,scanFinishing=false,revealOnClose=false,frozenFrame=null;
+var reducedScanMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 var pageProduct=$('productVisualPreview'),verifyDialog=$('productVerifyDialog'),verifyProduct=verifyDialog.querySelector('.product-visual'),currentVisualRow=null;
 var verifyStart=$('verifyStart'),verifyActions=$('verifyActions');
 var pagePhoto=pageProduct.querySelector('.product-visual-photo'),searchPreviewPanel=$('searchPreviewPanel'),searchPreviewWrap=$('searchPreviewWrap'),searchPreviewEmpty=$('searchPreviewEmpty'),searchPreviewSku=$('searchPreviewSku'),searchPreviewHint=$('searchPreviewHint');
@@ -141,14 +161,46 @@ function showScanToast(title,detail,product,loading){
   toast.querySelector('.scan-toast-copy span').textContent=detail;
   populateScanProduct(product);
   toast.querySelector('.scan-toast-loading').hidden=!loading;
+  toast.querySelector('.scan-toast-loading').classList.remove('is-complete');
   clearTimeout(toastTimer);clearTimeout(toastExitTimer);toast.classList.remove('toast-pop','toast-out');toast.hidden=false;void toast.offsetWidth;toast.classList.add('toast-pop');
   if(!loading)toastTimer=setTimeout(fadeScanToast,2500);
 }
 function detected(message,title,detail){scanVibrate();say('✓ '+message);showScanToast(title,detail);}
+function freezeScanPreview(){
+  if(preview.hidden)return false;
+  try{
+    if(video.videoWidth&&video.videoHeight){
+      var canvas=document.createElement('canvas'),scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
+      canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+      canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+      canvas.className='scan-frozen-frame';canvas.setAttribute('aria-hidden','true');preview.insertBefore(canvas,$('scanGuide'));frozenFrame=canvas;
+    }
+  }catch(e){}
+  preview.classList.add('scan-locked');
+  preview.querySelector('.scan-live-badge').textContent='BARCODE CAPTURED';preview.querySelector('.scan-aim').textContent='Barcode captured';
+  return true;
+}
+function revealScannedProduct(){
+  if(!currentVisualRow||pageProduct.hidden||document.hidden)return;
+  var panels=[pageProduct];if(pagePhoto.parentNode===searchPreviewWrap)panels.push(searchPreviewWrap);
+  panels.forEach(function(panel){panel.classList.remove('scan-product-reveal');void panel.offsetWidth;panel.classList.add('scan-product-reveal');panel.addEventListener('animationend',function(){panel.classList.remove('scan-product-reveal');},{once:true});});
+  pageProduct.setAttribute('tabindex','-1');pageProduct.focus({preventScroll:true});
+  var rect=pageProduct.getBoundingClientRect(),height=window.visualViewport?window.visualViewport.height:window.innerHeight;
+  var top=window.visualViewport?window.visualViewport.offsetTop:0;
+  if(rect.top<top+12||rect.top>top+height*.45||rect.bottom>top+height-12){pageProduct.scrollIntoView({block:'start',behavior:reducedScanMotion.matches?'instant':'smooth'});}
+}
+function finishAutomaticScan(matched){
+  if(scanFinishing||!dialog.open)return;
+  scanFinishing=true;var ticket=session;
+  if(matched&&toast&&!toast.hidden){toast.querySelector('strong').textContent='Product matched';toast.querySelector('.scan-toast-copy span').textContent='Opening product details…';toast.querySelector('.scan-toast-loading').classList.add('is-complete');say('✓ Product matched. Opening details…');}
+  var remaining=reducedScanMotion.matches?0:Math.max(0,300-(performance.now()-scanCapturedAt));
+  function leave(){if(!isCurrent(ticket))return;if(reducedScanMotion.matches){closeScanner(matched);return;}dialog.classList.add('scan-leaving');scanTransitionTimer=setTimeout(function(){if(isCurrent(ticket))closeScanner(matched);},200);}
+  if(remaining)scanTransitionTimer=setTimeout(leave,remaining);else leave();
+}
 document.addEventListener('addy-scan-success',function(e){
   scanVibrate();
   var matched=e.detail&&e.detail.message==='Scan successful: product matched';
-  if(matched&&e.detail.product){if(e.detail.automatic){if(dialog.open)closeScanner();else hideScanToast();return;}if(document.documentElement.dataset.toolMode==='verify'){hideScanToast();return;}showProductVerification(e.detail.product);return;}
+  if(matched&&e.detail.product){if(e.detail.automatic){if(dialog.open&&target==='product'&&dialog.classList.contains('scan-resolving'))finishAutomaticScan(true);else{hideScanToast();revealScannedProduct();}return;}if(document.documentElement.dataset.toolMode==='verify'){hideScanToast();return;}showProductVerification(e.detail.product);return;}
   showScanToast(matched?'Product matched!':'All set!',matched?'Product details filled in.':'Scanned value added.');
 });
 function notifySuccess(){document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful'}}));}
@@ -230,19 +282,19 @@ capture.addEventListener('click',function(){
   canvas.getContext('2d').drawImage(video,x,y,w,h,0,0,canvas.width,canvas.height);
   capture.disabled=true;photoModel(canvas);
 });
-function stopVideo(){
+function stopVideo(keepPreview){
   if(controls){try{var stopped=controls.stop();if(stopped&&stopped.catch)stopped.catch(function(){});}catch(e){}controls=null;}
   if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}
-  video.pause();video.srcObject=null;preview.hidden=true;cameraTools.hidden=true;
+  video.pause();video.srcObject=null;preview.hidden=!keepPreview;cameraTools.hidden=true;
 }
 function stopWorker(){var w=worker;worker=null;if(w){try{Promise.resolve(w.terminate()).catch(function(){});}catch(e){}}}
 function setBusy(value){pending=value;live.disabled=value&&!modelMode;modelLive.disabled=value&&modelMode;barcodePhoto.disabled=value;modelPhoto.disabled=value;use.disabled=value;}
-function cancelWork(){++session;if(toast&&toast.parentNode===dialog)hideScanToast();stopVideo();stopWorker();setBusy(false);}
+function cancelWork(){++session;clearTimeout(scanTransitionTimer);scanFinishing=false;dialog.classList.remove('scan-resolving','scan-leaving');preview.classList.remove('scan-locked');if(frozenFrame){frozenFrame.remove();frozenFrame=null;}preview.querySelector('.scan-live-badge').textContent='LIVE CAMERA';if(toast&&toast.parentNode===dialog)hideScanToast();stopVideo();stopWorker();setBusy(false);}
 function isCurrent(ticket){return dialog.open&&ticket===session;}
-function closeScanner(){
-  cancelWork();if(dialog.open)dialog.close();
+function closeScanner(reveal){
+  revealOnClose=reveal===true;cancelWork();if(dialog.open)dialog.close();
 }
-dialog.addEventListener('close',function(){if(!dialog.open){cancelWork();if(returnFocus&&document.contains(returnFocus))returnFocus.focus({preventScroll:true});}});
+dialog.addEventListener('close',function(){if(!dialog.open){var reveal=revealOnClose;revealOnClose=false;cancelWork();if(reveal)revealScannedProduct();else if(returnFocus&&document.contains(returnFocus))returnFocus.focus({preventScroll:true});}});
 dialog.addEventListener('cancel',function(e){e.preventDefault();closeScanner();});
 $('scanClose').addEventListener('click',closeScanner);
 window.addEventListener('pagehide',closeScanner);
@@ -326,12 +378,15 @@ function openScanner(button){
 document.querySelectorAll('[data-scan-target]').forEach(function(button){button.addEventListener('click',function(){openScanner(button);});});
 function showValue(ticket,value,source){
   if(!isCurrent(ticket))return;
-  stopVideo();setBusy(false);kind=source;readout.value=String(value||'').trim();
+  kind=source;readout.value=String(value||'').trim();
+  var automatic=target==='product'&&source==='barcode'&&/^[A-Za-z0-9._/ -]{3,120}$/.test(readout.value);
+  if(automatic){scanCapturedAt=performance.now();dialog.classList.add('scan-resolving');}
+  stopVideo(automatic&&freezeScanPreview());setBusy(false);
   if(!readout.value){say('Nothing recognized. Try another photo.');return;}
-  if(target==='product'&&source==='barcode'&&/^[A-Za-z0-9._/ -]{3,120}$/.test(readout.value)){
-    confirm.hidden=true;setBusy(true);scanVibrate();say('✓ Barcode captured. Finding product…');
-    showScanToast('Scan successful!','Finding your product…',null,true);
-    document.dispatchEvent(new CustomEvent('addy-product-scan',{detail:{kind:'barcode',value:readout.value,preferred:'',isCurrent:function(){return isCurrent(ticket);},onSettled:function(){if(isCurrent(ticket))closeScanner();}}}));
+  if(automatic){
+    confirm.hidden=true;setBusy(true);live.disabled=true;modelLive.disabled=true;scanVibrate();say('✓ Barcode captured. Finding product…');
+    showScanToast('Scan successful','Finding your product…',null,true);
+    document.dispatchEvent(new CustomEvent('addy-product-scan',{detail:{kind:'barcode',value:readout.value,preferred:'',isCurrent:function(){return isCurrent(ticket);},onSettled:function(){if(isCurrent(ticket)&&!scanFinishing)finishAutomaticScan(false);}}}));
     return;
   }
   confirm.hidden=false;$('scanReadoutLabel').textContent='Detected barcode';
@@ -375,8 +430,8 @@ async function startZXing(ticket){
   var reader=new api.BrowserMultiFormatReader(),activeStream=stream,activeVideo=video;
   var c=await reader.decodeFromStream(activeStream,activeVideo,function(result,error,localControls){
     if(result&&isCurrent(ticket)&&stream){
-      if(localControls){try{localControls.stop();}catch(e){}}
       showValue(ticket,result.getText(),'barcode');
+      if(localControls){try{localControls.stop();}catch(e){}}
     }
   });
   if(!isCurrent(ticket)||!stream){try{c.stop();}catch(e){}}else controls=c;
