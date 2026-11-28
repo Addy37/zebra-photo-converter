@@ -151,12 +151,16 @@ async function warmCache(meta){
 function prewarmForSearch(){if(active&&!busy)warmCache(active).catch(function(){});}
 modelInput.addEventListener('focus',prewarmForSearch);
 $('verifyMode').addEventListener('click',prewarmForSearch);
-function selectProduct(row){
+function selectProduct(row,keepQuery){
   selectingModel=true;sku.value=row.sku;sku.dispatchEvent(new Event('input',{bubbles:true}));
-  selectingModel=false;modelInput.value=row.sku;hideChoices();applyRow(row,'');sync();
+  selectingModel=false;if(!keepQuery)modelInput.value=row.sku;hideChoices();applyRow(row,'');sync();
 }
 var catalogUPC=AddyBuyCatalog.catalogUPC,createProductRanker=AddyBuyCatalog.createProductRanker,ocrModelKeys=AddyBuyCatalog.ocrModelKeys,ocrRanker=AddyBuyCatalog.ocrRanker;
-async function lookupModel(scan){
+// A model can be all digits or a prefix of a longer model/SKU. Never commit it during typing.
+function shouldAutoSelectManual(raw,exactUPC,buckets,submitted,verifyMode){
+  return !!((exactUPC&&buckets[0].length===1)||(/^\d{7}$/.test(raw)&&buckets[1].length===1)||(submitted&&verifyMode&&!buckets[0].length&&!buckets[1].length&&buckets[2].length===1));
+}
+async function lookupModel(scan,submitted){
   var raw=modelInput.value.trim().toUpperCase(),key=modelKey(raw),numeric=/^\d+$/.test(raw),ticket=++lookupTicket;
   var ocr=scan&&scan.kind==='ocr'?ocrRanker(scan.value,scan.preferred):null;
   function stale(){return ticket!==lookupTicket||busy||(scan&&scan.isCurrent&&!scan.isCurrent());}
@@ -174,7 +178,7 @@ async function lookupModel(scan){
       var direct=await readSKU(db,raw);
       if(stale())return;
       if(!direct.meta||cacheKey(direct.meta)!==cacheKey(meta)){showMatch('Catalog changed. Search again.','error');return;}
-      if(direct.row&&direct.row.sku===raw){selectProduct(direct.row);return;}
+      if(direct.row&&direct.row.sku===raw){selectProduct(direct.row,!submitted);return;}
     }
     var rows=await warmCache(meta),buckets=Array.from({length:7},function(){return []; }),total=0;
     var exactUPC=catalogUPC(raw),ranker=createProductRanker(raw,key,numeric);
@@ -189,11 +193,11 @@ async function lookupModel(scan){
     var exactOCR=ocr&&(buckets[0].length||buckets[1].length);
     var results=[].concat.apply([],ocr&&exactOCR?buckets.slice(0,2):buckets).slice(0,10);
     if(!results.length){showMatch(ocr?'No catalog model matched the photo. Try a closer picture or enter the model.':'No matching SKU, model or UPC found.','error');return;}
-    var manualExact=!scan&&((exactUPC&&buckets[0].length===1)||(/^\d{7}$/.test(raw)&&buckets[1].length===1)||(document.documentElement.dataset.toolMode==='verify'&&!buckets[0].length&&!buckets[1].length&&buckets[2].length===1));
+    var manualExact=!scan&&shouldAutoSelectManual(raw,exactUPC,buckets,submitted,document.documentElement.dataset.toolMode==='verify');
     if(manualExact||(scan&&scan.kind==='barcode'&&total===1&&(buckets[0].length||buckets[1].length||buckets[2].length))){
       var latest=await readSKU(db,results[0].sku);
       if(stale())return;
-      if(latest.meta&&cacheKey(latest.meta)===cacheKey(meta)&&latest.row&&latest.row.upc===results[0].upc){selectProduct(latest.row);if(scan)document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful: product matched',product:latest.row,automatic:!!scan.onSettled}}));return;}
+      if(latest.meta&&cacheKey(latest.meta)===cacheKey(meta)&&latest.row&&latest.row.upc===results[0].upc){selectProduct(latest.row,!scan&&!submitted);if(scan)document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful: product matched',product:latest.row,automatic:!!scan.onSettled}}));return;}
       showMatch('Catalog changed. Scan again.','error');return;
     }
     showMatch(ocr&&!exactOCR?'Possible model matches. Verify and select the correct product.':results.length>1?'Select the correct product.':'Select product.','ok');
@@ -237,7 +241,7 @@ modelInput.addEventListener('input',function(){
   if(modelInput.value.trim().length>=3)lookupTimer=setTimeout(lookupModel,120);
 });
 modelInput.addEventListener('keydown',function(e){
-  if(e.key==='Enter'){e.preventDefault();clearTimeout(lookupTimer);lookupModel();}
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(lookupTimer);lookupModel(null,true);}
   if(e.key==='ArrowDown'&&!choices.hidden){e.preventDefault();choices.querySelector('button')?.focus();}
   if(e.key==='Escape'){++lookupTicket;hideChoices();showMatch('');}
 });
