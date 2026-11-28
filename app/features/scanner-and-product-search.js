@@ -509,7 +509,10 @@ modelPhoto.addEventListener('change',function(){var file=this.files&&this.files[
 use.addEventListener('click',function(){
   if(pending)return;
   var value=readout.value.trim(),dest=target,source=kind;
-  if(!value&&!(dest==='product'&&source==='ocr'&&recognizedText.trim())){say('Enter or scan a value.');return;}
+  if(!value){
+    if(dest==='product'&&source==='ocr'){say('No clear model detected. Enter the model number or capture it again.');return;}
+    say('Enter or scan a value.');return;
+  }
   if(dest==='product'){
     if(source==='barcode'&&!/^[A-Za-z0-9._/ -]{3,120}$/.test(value)){say('This is not a supported product identifier. Scan a UPC or SKU.');return;}
     var payload=source==='ocr'?'MODEL: '+value+'\n'+recognizedText:value;
