@@ -76,7 +76,7 @@ function createProductRanker(raw: string,key: string,numeric: boolean){
 }
 function ocrModelKeys(text: unknown): Set<string>{
   var lines=String(text||'').toUpperCase().split(/\r?\n/),keys=new Set<string>();
-  function add(value: string,explicit: boolean){var k=modelKey(value);if(k.length>=4&&k.length<=64&&/\d/.test(k)&&(/[A-Z]/.test(k)||explicit))keys.add(k);}
+  function add(value: string,explicit: boolean){var k=modelKey(value);if(k.length>=4&&k.length<=64&&/\d/.test(k)&&(/[A-Z]/.test(k)||explicit||/^\d{7,11}$/.test(String(value).trim())))keys.add(k);}
   lines.forEach(function(line,i){
     var match=line.match(/\b(?:MODEL(?:\s*(?:NO\.?|NUMBER|#))?|MOD(?:EL)?\.)\s*[:#-]?\s*(.*)$/);
     if(match){var tail=match[1].trim()||(lines[i+1]||'').trim();var parts: string[]=tail.match(/[A-Z0-9][A-Z0-9./_-]*/g)||[];
@@ -129,7 +129,7 @@ function modelCandidates(text: unknown): string[]{
   var lines=String(text||'').toUpperCase().split(/\r?\n/),out: string[]=[];
   function add(v: string,explicit: boolean){
     v=v.trim();var k=v.replace(/[^A-Z0-9]/g,'');
-    if(k.length>=4&&k.length<=64&&(/\d/.test(k)&&(/[A-Z]/.test(k)||explicit))&&!out.includes(v))out.push(v);
+    if(k.length>=4&&k.length<=64&&(/\d/.test(k)&&(/[A-Z]/.test(k)||explicit||/^\d{7,11}$/.test(v)))&&!out.includes(v))out.push(v);
   }
   lines.forEach(function(line,i){
     var m=line.match(/\b(?:MODEL(?:\s*(?:NO\.?|NUMBER|#))?|MOD\.)\s*[:#-]?\s*(.*)$/);
