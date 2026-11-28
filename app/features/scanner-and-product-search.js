@@ -28,6 +28,11 @@ css.textContent=`#scanPreview.model-camera #scanGuide{inset:36% 6%}
 @media(max-height:470px){.scan-toast-product img{height:72px;width:100px}.scan-success-toast:has(.scan-toast-product:not([hidden])){gap:5px;padding:10px 16px}.scan-success-toast:has(.scan-toast-product:not([hidden])) .scan-toast-mark{width:38px;height:38px;flex-basis:38px}}
 .scan-toast-copy strong{font-size:26px;line-height:1.2;color:#003b9c}
 .scan-toast-copy span{font-size:16px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.scan-toast-loading{width:100%;height:5px;border-radius:5px;background:#dce7f6;overflow:hidden}
+.scan-toast-loading[hidden]{display:none!important}
+.scan-toast-loading::after{content:'';display:block;width:42%;height:100%;border-radius:inherit;background:#0046be;animation:scanLookupProgress 1.1s ease-in-out infinite}
+@keyframes scanLookupProgress{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+@media(prefers-reduced-motion:reduce){.scan-toast-loading::after{animation:none;width:100%}}
 .scan-success-toast.toast-pop{animation:scanToastPop .45s cubic-bezier(.22,.75,.3,1) both}
 .scan-success-toast.toast-pop .scan-toast-mark svg{animation:scanCheckPop .5s .12s both}
 .scan-success-toast.toast-out{animation:scanToastOut .4s ease-in-out both}
@@ -123,11 +128,11 @@ function populateScanProduct(row){
   // Best Buy legacy SKU-based CDN image path; no API credentials or extra catalog download.
   img.src='https://pisces.bbystatic.com/image2/BestBuy_US/images/products/'+sku.slice(0,4)+'/'+sku+'_sd.jpg;maxHeight=240;maxWidth=280';
 }
-function showScanToast(title,detail,product){
+function showScanToast(title,detail,product,loading){
   var parent=dialog.open?dialog:document.body;
   if(!toast){
     toast=document.createElement('div');toast.className='scan-success-toast';toast.hidden=true;
-    toast.innerHTML='<span class="scan-toast-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span class="scan-toast-spark">✦</span></span><span class="scan-toast-copy"><strong></strong><span></span></span><div class="scan-toast-product" hidden><span class="scan-product-name"></span><span class="scan-product-meta"></span></div>';
+    toast.innerHTML='<span class="scan-toast-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg><span class="scan-toast-spark">✦</span></span><span class="scan-toast-copy"><strong></strong><span></span></span><div class="scan-toast-product" hidden><span class="scan-product-name"></span><span class="scan-product-meta"></span></div><div class="scan-toast-loading" aria-hidden="true" hidden></div>';
   }
   if(toast.parentNode!==parent)parent.appendChild(toast);
   if(dialog.open){toast.setAttribute('aria-hidden','true');toast.removeAttribute('role');}
@@ -135,14 +140,15 @@ function showScanToast(title,detail,product){
   toast.querySelector('strong').textContent=title;
   toast.querySelector('.scan-toast-copy span').textContent=detail;
   populateScanProduct(product);
+  toast.querySelector('.scan-toast-loading').hidden=!loading;
   clearTimeout(toastTimer);clearTimeout(toastExitTimer);toast.classList.remove('toast-pop','toast-out');toast.hidden=false;void toast.offsetWidth;toast.classList.add('toast-pop');
-  toastTimer=setTimeout(fadeScanToast,2500);
+  if(!loading)toastTimer=setTimeout(fadeScanToast,2500);
 }
 function detected(message,title,detail){scanVibrate();say('✓ '+message);showScanToast(title,detail);}
 document.addEventListener('addy-scan-success',function(e){
   scanVibrate();
   var matched=e.detail&&e.detail.message==='Scan successful: product matched';
-  if(matched&&e.detail.product){if(document.documentElement.dataset.toolMode==='verify'){hideScanToast();return;}showProductVerification(e.detail.product);return;}
+  if(matched&&e.detail.product){if(e.detail.automatic){if(dialog.open)closeScanner();else hideScanToast();return;}if(document.documentElement.dataset.toolMode==='verify'){hideScanToast();return;}showProductVerification(e.detail.product);return;}
   showScanToast(matched?'Product matched!':'All set!',matched?'Product details filled in.':'Scanned value added.');
 });
 function notifySuccess(){document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful'}}));}
@@ -322,8 +328,15 @@ function showValue(ticket,value,source){
   if(!isCurrent(ticket))return;
   stopVideo();setBusy(false);kind=source;readout.value=String(value||'').trim();
   if(!readout.value){say('Nothing recognized. Try another photo.');return;}
+  if(target==='product'&&source==='barcode'&&/^[A-Za-z0-9._/ -]{3,120}$/.test(readout.value)){
+    confirm.hidden=true;setBusy(true);scanVibrate();say('✓ Barcode captured. Finding product…');
+    showScanToast('Scan successful!','Finding your product…',null,true);
+    document.dispatchEvent(new CustomEvent('addy-product-scan',{detail:{kind:'barcode',value:readout.value,preferred:'',isCurrent:function(){return isCurrent(ticket);},onSettled:function(){if(isCurrent(ticket))closeScanner();}}}));
+    return;
+  }
   confirm.hidden=false;$('scanReadoutLabel').textContent='Detected barcode';
   use.textContent='Use scanned value';
+  if(target==='product'&&source==='barcode'){say('This is not a supported product identifier. Scan a UPC or SKU.');return;}
   detected('Barcode scanned successfully. Verify the value.','Nice scan!','Barcode captured.');
 }
 async function liveScan(){
