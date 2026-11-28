@@ -103,3 +103,15 @@ test('Default photo shading retains grayscale and legacy presets stay binary', (
     assert.ok(data.every(v=>v===0||v===255),mode);
   }
 });
+
+
+test('OCR accepts standalone numeric models without treating date or UPC text as a model', () => {
+  const label='SMART CHOICE\n5304490728\n03/19/2026\n6FT SS REF WATERLINE KIT\n012505453557';
+  assert.ok(catalog.modelCandidates(label).includes('5304490728'));
+  assert.ok(catalog.ocrModelKeys(label).has('5304490728'));
+  assert.equal(catalog.ocrRanker(label,'5304490728')('5304490728'),0);
+  assert.equal(catalog.ocrRanker(label,'')('5304490728'),1);
+  assert.equal(catalog.ocrRanker(label,'')('5304490729'),-1);
+  assert.ok(!catalog.ocrModelKeys(label).has('03192026'));
+  assert.ok(!catalog.ocrModelKeys(label).has('012505453557'));
+});

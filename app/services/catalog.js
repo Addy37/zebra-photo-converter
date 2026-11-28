@@ -121,6 +121,24 @@ function readBatch(db,slot,last){
   });
 }
 function cacheKey(meta){return meta.slot+'|'+meta.importedAt;}
+// Catalog model fields may contain multiple complete model numbers separated by '/'.
+// Retain the full normalized model and match the individual aliases exactly.
+function modelAliases(value){
+  var parts=String(value||'').split('/');
+  if(parts.length<2)return [];
+  var keys=parts.map(modelKey);
+  if(!keys.every(function(k){return k.length>=4&&k.length<=64&&/\d/.test(k);}))return [];
+  return Array.from(new Set(keys));
+}
+function rankCatalogEntry(entry,ranker,ocr,preferred,ocrKeys,key){
+  var rank=ocr?ocr(entry.model):ranker(entry);
+  var aliases=entry.aliases||[];
+  for(var i=0;i<aliases.length;i++){
+    var alias=aliases[i],candidate=ocr?(alias===preferred?0:ocrKeys.has(alias)?1:-1):(key&&alias===key?2:-1);
+    if(candidate>=0&&(rank<0||candidate<rank))rank=candidate;
+  }
+  return rank;
+}
 function invalidateCache(){++cacheEpoch;searchCache=null;cacheBuild=null;}
 async function warmCache(meta){
   if(!meta)return [];
@@ -134,7 +152,7 @@ async function warmCache(meta){
       batch=await readBatch(db,meta.slot,last);
       if(epoch!==cacheEpoch)throw new Error('Catalog changed.');
       for(var i=0;i<batch.length;i++){
-        var row=batch[i];rows.push({row:row,model:modelKey(row.model),product:String(row.product||'').toUpperCase()});
+        var row=batch[i];rows.push({row:row,model:modelKey(row.model),aliases:modelAliases(row.model),product:String(row.product||'').toUpperCase()});
       }
       if(batch.length)last=batch[batch.length-1].sku;
       await new Promise(function(resolve){setTimeout(resolve,0);});
@@ -151,14 +169,19 @@ async function warmCache(meta){
 function prewarmForSearch(){if(active&&!busy)warmCache(active).catch(function(){});}
 modelInput.addEventListener('focus',prewarmForSearch);
 $('verifyMode').addEventListener('click',prewarmForSearch);
-function selectProduct(row){
+function selectProduct(row,keepQuery){
   selectingModel=true;sku.value=row.sku;sku.dispatchEvent(new Event('input',{bubbles:true}));
-  selectingModel=false;modelInput.value=row.sku;hideChoices();applyRow(row,'');sync();
+  selectingModel=false;if(!keepQuery)modelInput.value=row.sku;hideChoices();applyRow(row,'');sync();
 }
 var catalogUPC=AddyBuyCatalog.catalogUPC,createProductRanker=AddyBuyCatalog.createProductRanker,ocrModelKeys=AddyBuyCatalog.ocrModelKeys,ocrRanker=AddyBuyCatalog.ocrRanker;
-async function lookupModel(scan){
+// A model can be all digits or a prefix of a longer model/SKU. Never commit it during typing.
+function shouldAutoSelectManual(raw,exactUPC,buckets,submitted,verifyMode){
+  return !!((exactUPC&&buckets[0].length===1)||(/^\d{7}$/.test(raw)&&buckets[1].length===1)||(submitted&&verifyMode&&!buckets[0].length&&!buckets[1].length&&buckets[2].length===1));
+}
+async function lookupModel(scan,submitted){
   var raw=modelInput.value.trim().toUpperCase(),key=modelKey(raw),numeric=/^\d+$/.test(raw),ticket=++lookupTicket;
   var ocr=scan&&scan.kind==='ocr'?ocrRanker(scan.value,scan.preferred):null;
+  var preferred=ocr?modelKey(scan.preferred):'',ocrKeys=ocr?ocrModelKeys(scan.value):null;
   function stale(){return ticket!==lookupTicket||busy||(scan&&scan.isCurrent&&!scan.isCurrent());}
   if((!ocr&&(numeric?raw.length:key.length)<3)||busy)return;
   if(!active){showMatch('Import a catalog or enter product details manually.','error');return;}
@@ -174,26 +197,26 @@ async function lookupModel(scan){
       var direct=await readSKU(db,raw);
       if(stale())return;
       if(!direct.meta||cacheKey(direct.meta)!==cacheKey(meta)){showMatch('Catalog changed. Search again.','error');return;}
-      if(direct.row&&direct.row.sku===raw){selectProduct(direct.row);return;}
+      if(direct.row&&direct.row.sku===raw){selectProduct(direct.row,!submitted);return;}
     }
     var rows=await warmCache(meta),buckets=Array.from({length:7},function(){return []; }),total=0;
     var exactUPC=catalogUPC(raw),ranker=createProductRanker(raw,key,numeric);
     var barcodeUPC=scan&&scan.kind==='barcode'&&exactUPC;
     if(stale())return;
     for(var i=0;i<rows.length;i++){
-      var rank=barcodeUPC?(rows[i].row.upc===exactUPC?0:-1):ocr?ocr(rows[i].model):ranker(rows[i]);
+      var rank=barcodeUPC?(rows[i].row.upc===exactUPC?0:-1):rankCatalogEntry(rows[i],ranker,ocr,preferred,ocrKeys,key);
       if(rank>=0){total++;if(buckets[rank].length<10)buckets[rank].push(rows[i].row);}
       if(i>0&&i%20000===0){await new Promise(function(resolve){setTimeout(resolve,0);});if(stale())return;}
     }
     if(stale())return;
     var exactOCR=ocr&&(buckets[0].length||buckets[1].length);
     var results=[].concat.apply([],ocr&&exactOCR?buckets.slice(0,2):buckets).slice(0,10);
-    if(!results.length){showMatch(ocr?'No catalog model matched the photo. Try a closer picture or enter the model.':'No matching SKU, model or UPC found.','error');return;}
-    var manualExact=!scan&&((exactUPC&&buckets[0].length===1)||(/^\d{7}$/.test(raw)&&buckets[1].length===1)||(document.documentElement.dataset.toolMode==='verify'&&!buckets[0].length&&!buckets[1].length&&buckets[2].length===1));
+    if(!results.length){showMatch(ocr?'No catalog match for '+(preferred||'the captured model')+'. Verify the number or search by SKU or UPC.':'No matching SKU, model or UPC found.','error');return;}
+    var manualExact=!scan&&shouldAutoSelectManual(raw,exactUPC,buckets,submitted,document.documentElement.dataset.toolMode==='verify');
     if(manualExact||(scan&&scan.kind==='barcode'&&total===1&&(buckets[0].length||buckets[1].length||buckets[2].length))){
       var latest=await readSKU(db,results[0].sku);
       if(stale())return;
-      if(latest.meta&&cacheKey(latest.meta)===cacheKey(meta)&&latest.row&&latest.row.upc===results[0].upc){selectProduct(latest.row);if(scan)document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful: product matched',product:latest.row,automatic:!!scan.onSettled}}));return;}
+      if(latest.meta&&cacheKey(latest.meta)===cacheKey(meta)&&latest.row&&latest.row.upc===results[0].upc){selectProduct(latest.row,!scan&&!submitted);if(scan)document.dispatchEvent(new CustomEvent('addy-scan-success',{detail:{message:'Scan successful: product matched',product:latest.row,automatic:!!scan.onSettled}}));return;}
       showMatch('Catalog changed. Scan again.','error');return;
     }
     showMatch(ocr&&!exactOCR?'Possible model matches. Verify and select the correct product.':results.length>1?'Select the correct product.':'Select product.','ok');
@@ -226,7 +249,7 @@ document.addEventListener('addy-product-scan',async function(e){
   try{
     if(busy){showMatch('Catalog is still loading. Try again when ready.','error');return;}
     resetSearch();selectingModel=true;sku.value='';sku.dispatchEvent(new Event('input',{bubbles:true}));selectingModel=false;
-    modelInput.value=scan.kind==='ocr'?'':String(scan.value||'').trim();
+    modelInput.value=scan.kind==='ocr'?String(scan.preferred||'').trim():String(scan.value||'').trim();
     if(scan.kind==='ocr'&&!ocrModelKeys(scan.value).size&&modelKey(scan.preferred).length<4){showMatch('No model number read. Try a closer photo.','error');return;}
     await lookupModel(scan);
   }finally{if(scan.onSettled)scan.onSettled();}
@@ -237,7 +260,7 @@ modelInput.addEventListener('input',function(){
   if(modelInput.value.trim().length>=3)lookupTimer=setTimeout(lookupModel,120);
 });
 modelInput.addEventListener('keydown',function(e){
-  if(e.key==='Enter'){e.preventDefault();clearTimeout(lookupTimer);lookupModel();}
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(lookupTimer);lookupModel(null,true);}
   if(e.key==='ArrowDown'&&!choices.hidden){e.preventDefault();choices.querySelector('button')?.focus();}
   if(e.key==='Escape'){++lookupTicket;hideChoices();showMatch('');}
 });
