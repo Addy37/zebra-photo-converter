@@ -66,9 +66,11 @@ var pageProduct=$('productVisualPreview'),verifyDialog=$('productVerifyDialog'),
 var verifyStart=$('verifyStart'),verifyActions=$('verifyActions');
 var pagePhoto=pageProduct.querySelector('.product-visual-photo'),searchPreviewPanel=$('searchPreviewPanel'),searchPreviewWrap=$('searchPreviewWrap'),searchPreviewEmpty=$('searchPreviewEmpty'),searchPreviewSku=$('searchPreviewSku'),searchPreviewHint=$('searchPreviewHint');
 var searchDesktopQuery=window.matchMedia('(min-width:851px)');
+var searchLandscapeQuery=window.matchMedia('screen and (orientation: landscape) and (min-width: 600px)');
 function syncSearchPreview(){
   var root=document.documentElement;
-  var desktop=root.dataset.toolMode==='verify'&&root.dataset.layout==='desktop'&&searchDesktopQuery.matches;
+  var splitPreview=(root.dataset.layout==='desktop'&&searchDesktopQuery.matches)||(root.hasAttribute('data-landscape-beta')&&root.dataset.layout==='mobile'&&searchLandscapeQuery.matches);
+  var desktop=root.dataset.toolMode==='verify'&&splitPreview;
   var host=desktop?searchPreviewWrap:pageProduct;
   if(pagePhoto.parentNode!==host){
     if(desktop)host.appendChild(pagePhoto);else host.insertBefore(pagePhoto,host.firstChild);
@@ -82,6 +84,10 @@ function syncSearchPreview(){
 new MutationObserver(syncSearchPreview).observe(document.documentElement,{attributes:true,attributeFilter:['data-layout','data-tool-mode']});
 if(searchDesktopQuery.addEventListener)searchDesktopQuery.addEventListener('change',syncSearchPreview);
 else if(searchDesktopQuery.addListener)searchDesktopQuery.addListener(syncSearchPreview);
+if(document.documentElement.hasAttribute('data-landscape-beta')){
+  if(searchLandscapeQuery.addEventListener)searchLandscapeQuery.addEventListener('change',syncSearchPreview);
+  else if(searchLandscapeQuery.addListener)searchLandscapeQuery.addListener(syncSearchPreview);
+}
 syncSearchPreview();
 function setVisualMatch(row){
   currentVisualRow=row||null;renderProductVisual(pageProduct,currentVisualRow);syncSearchPreview();
