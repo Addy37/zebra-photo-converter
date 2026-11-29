@@ -39,6 +39,7 @@ if(isIOS){document.getElementById('iosNote').style.display='block';}else{share.t
 ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
 var layoutMode=document.getElementById('layoutMode'),layoutHint=document.getElementById('layoutHint'),printIntro=document.getElementById('printIntro'),systemPrintHelp=document.getElementById('systemPrintHelp');
 var desktopQuery=window.matchMedia('(min-width: 1000px) and (pointer: fine)');
+var betaLandscapeQuery=window.matchMedia('screen and (orientation: landscape) and (min-width: 600px)');
 var layoutPreference='auto';
 try{var savedLayout=localStorage.getItem('zebra-beta-layout');if(['auto','desktop','mobile'].indexOf(savedLayout)>=0)layoutPreference=savedLayout;}catch(e){}
 layoutMode.value=layoutPreference;
@@ -46,7 +47,7 @@ function effectiveLayout(preference,wide){return preference==='auto'?(wide?'desk
 function applyLayout(){
   var actual=effectiveLayout(layoutMode.value,desktopQuery.matches&&!isIOS&&!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
   document.documentElement.setAttribute('data-layout',actual);
-  layoutHint.textContent=(layoutMode.value==='auto'?'Auto · ':'')+(actual==='desktop'?'Desktop workspace':'Mobile layout');
+  layoutHint.textContent=(layoutMode.value==='auto'?'Auto · ':'')+(actual==='desktop'?'Desktop workspace':document.documentElement.hasAttribute('data-landscape-beta')&&betaLandscapeQuery.matches?'Mobile landscape':'Mobile layout');
   laptopPrint.textContent=actual==='desktop'?'Print label':'System print';
   printIntro.textContent=actual==='desktop'?'Generate a label and use Print label to open your Windows printer dialog.':'Save or share the PNG with your existing printing app. System print is available if your device supports it.';
   systemPrintHelp.textContent=actual==='desktop'?'Select your paired Zebra printer (e.g. Mobile Zebra), 4 × 3-inch stock, actual size, no margins or headers. Set copies in the print dialog.':'System print requires a compatible installed printer service. If unavailable, use Share / Save PNG or your existing Zebra utility.';
@@ -55,6 +56,10 @@ function applyLayout(){
 layoutMode.addEventListener('change',function(){try{localStorage.setItem('zebra-beta-layout',layoutMode.value);}catch(e){}applyLayout();});
 if(desktopQuery.addEventListener)desktopQuery.addEventListener('change',applyLayout);
 else if(desktopQuery.addListener)desktopQuery.addListener(applyLayout);
+if(document.documentElement.hasAttribute('data-landscape-beta')){
+  if(betaLandscapeQuery.addEventListener)betaLandscapeQuery.addEventListener('change',applyLayout);
+  else if(betaLandscapeQuery.addListener)betaLandscapeQuery.addListener(applyLayout);
+}
 applyLayout();
 function setStatus(msg){status.textContent=msg;}
 function safeName(name){return (name||'photo').replace(/\.[^.]*$/,'').replace(/[^a-z0-9_ -]/gi,'').trim()||'photo';}

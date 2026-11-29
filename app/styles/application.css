@@ -451,3 +451,101 @@ html[data-tool-mode="verify"] #verifyDetails{display:grid;gap:0;border:1px solid
 #scanDialog #scanReadout{display:block;width:100%;min-height:44px;padding:8px;font:inherit;box-sizing:border-box;border:1px solid #aebdd1;border-radius:8px}
 #scanDialog .scan-confirm{display:grid;gap:8px;margin-top:10px}
 
+
+/* Beta 49: landscape on mobile, retaining mobile print routing and the original DOM.
+   Screen only: printed labels keep their existing dimensions. */
+@media screen and (orientation: landscape) and (min-width: 600px) {
+  html[data-landscape-beta][data-layout="mobile"] body {
+    padding: 0 max(12px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    background: var(--surface, #eef2f7);
+  }
+  html[data-landscape-beta][data-layout="mobile"] main { max-width: 1280px; width:100%; }
+  html[data-landscape-beta][data-layout="mobile"] .hero {
+    display:flex; align-items:center; gap:16px; padding:10px 14px; margin:0 0 8px;
+    min-height:0; border-radius:0 0 12px 12px;
+  }
+  html[data-landscape-beta][data-layout="mobile"] .brand-row { flex:none; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] .brand-wordmark { font-size:25px; }
+  html[data-landscape-beta][data-layout="mobile"] .brand-caption { display:none; }
+  html[data-landscape-beta][data-layout="mobile"] .hero-copy { min-width:0; flex:1; }
+  html[data-landscape-beta][data-layout="mobile"] .hero h1 { font-size:1.2rem; margin:0 0 3px; }
+  html[data-landscape-beta][data-layout="mobile"] .hero p { display:none; }
+  html[data-landscape-beta][data-layout="mobile"] .hero .pill { font-size:.66rem; padding:3px 7px; }
+  html[data-landscape-beta][data-layout="mobile"] .hero .beta-link { font-size:.72rem; }
+  html[data-landscape-beta][data-layout="mobile"] .view-toolbar { margin:0 0 8px; gap:6px; }
+  html[data-landscape-beta][data-layout="mobile"] .view-toolbar select { min-height:42px; }
+  html[data-landscape-beta][data-layout="mobile"] .workspace {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"editor preview" "editor printing";
+    grid-template-rows:auto 1fr; gap:10px; align-items:start;
+  }
+  html[data-landscape-beta][data-layout="mobile"] .editor { grid-area:editor; }
+  html[data-landscape-beta][data-layout="mobile"] #previewPanel { grid-area:preview; }
+  html[data-landscape-beta][data-layout="mobile"] #printingPanel { grid-area:printing; }
+  html[data-landscape-beta][data-layout="mobile"] .panel { padding:10px; }
+  html[data-landscape-beta][data-layout="mobile"] .editor .mode-switch { margin-bottom:8px; }
+  html[data-landscape-beta][data-layout="mobile"] .mode-switch button { font-size:.8rem; min-height:44px; padding:5px 3px; }
+  html[data-landscape-beta][data-layout="mobile"] .section-header { margin-bottom:8px; }
+  html[data-landscape-beta][data-layout="mobile"] #previewWrap { min-height:0; padding:8px; }
+  html[data-landscape-beta][data-layout="mobile"] #preview { width:min(100%,max(150px, calc(52dvh * 4 / 3))); height:auto; aspect-ratio:4/3; }
+  html[data-landscape-beta][data-layout="mobile"] .actions { gap:6px; margin-top:8px; }
+  html[data-landscape-beta][data-layout="mobile"] .actions .action { font-size:.8rem; min-width:0; padding-inline:4px; }
+  html[data-landscape-beta][data-layout="mobile"] #printPrimary { margin:8px 0; }
+  html[data-landscape-beta][data-layout="mobile"] #pickArea { min-height:100px; padding:12px; }
+  html[data-landscape-beta][data-layout="mobile"] #batchPanel { margin-top:10px; }
+  html[data-landscape-beta][data-layout="mobile"] .help { font-size:.8rem; }
+  html[data-landscape-beta][data-layout="mobile"][data-tool-mode="verify"] .workspace {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+    grid-template-areas:"editor preview"!important; grid-template-rows:auto!important;
+    max-width:none; margin-inline:0;
+  }
+  html[data-landscape-beta][data-layout="mobile"][data-tool-mode="verify"] #searchPreviewPanel {
+    display:flex; grid-area:preview; flex-direction:column; min-width:0; align-self:start;
+  }
+  html[data-landscape-beta][data-layout="mobile"][data-tool-mode="verify"] #productVisualPreview { text-align:left; padding:10px; gap:8px; }
+  html[data-landscape-beta][data-layout="mobile"][data-tool-mode="verify"] #verifyDetails div { padding:6px 0; }
+  html[data-landscape-beta][data-layout="mobile"][data-tool-mode="verify"] #productVisualPreview .product-visual-name { font-size:1rem; }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewWrap {
+    display:grid; place-items:center; min-height:150px; padding:8px; flex:1;
+    background:#e8eef6; border:1px solid #d6e0ef; border-radius:10px;
+  }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewWrap .product-visual-photo {
+    width:100%; min-height:130px; padding:8px;
+  }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewWrap .product-visual-zoom img {
+    height:clamp(130px,48dvh,420px); max-width:100%; object-fit:contain;
+  }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewPanel.is-expanded .product-visual-zoom img {
+    height:clamp(180px,72dvh,650px);
+  }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewEmpty {
+    display:grid; justify-items:center; gap:6px; text-align:center; padding:12px; color:var(--muted);
+  }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewEmpty svg { width:36px; height:36px; }
+  html[data-landscape-beta][data-layout="mobile"] #searchPreviewHint { margin:6px 0 0; text-align:center; font-size:.8rem; }
+  html[data-landscape-beta][data-layout="mobile"][data-theme="dark"] #searchPreviewWrap { background:#101a29; border-color:#34435a; }
+  /* A wider viewfinder and controls beside it; preserve the scanner's video/guide mapping. */
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog,
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog[data-ios-viewport] {
+    width:min(760px,calc(var(--scan-vw,100vw) - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-width:calc(var(--scan-vw,100vw) - 32px); padding:10px;
+  }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog[open]:has(#scanPreview:not([hidden])) {
+    display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto auto auto auto auto;
+    gap:6px 10px; align-items:start;
+  }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog[open]:has(#scanPreview:not([hidden])) .scan-head { grid-column:1/-1; grid-row:1; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog #scanPreview:not([hidden]) {
+    grid-column:1; grid-row:2/8; width:100%; margin:0; aspect-ratio:auto;
+    height:clamp(110px,calc(var(--scan-vh,100dvh) * .58),400px);
+    max-height:calc(var(--scan-vh,100dvh) * .65);
+  }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) #scanHint { grid-column:2; grid-row:2; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) .scan-mode-switch { grid-column:2; grid-row:3; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) #scanCameraTools { grid-column:2; grid-row:4; margin-top:0!important; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) #scanStatus { grid-column:2; grid-row:5; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) >.scan-options { grid-column:2; grid-row:6; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) #scanConfirm { grid-column:2; grid-row:7; margin:0; }
+  html[data-landscape-beta][data-layout="mobile"] #scanDialog:has(#scanPreview:not([hidden])) >p.help:last-child { grid-column:1/-1; margin:0; }
+}
