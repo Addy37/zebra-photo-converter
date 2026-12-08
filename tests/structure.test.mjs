@@ -39,3 +39,16 @@ test('visible footer version matches release metadata', () => {
     assert.ok(html.includes('id="appVersion">ADDY BUY • v'+version+channel+'</span>'),page);
   }
 });
+
+test('Beta 49 landscape is opt-in on beta and does not change stable markup', () => {
+  const beta=readFileSync('beta.html','utf8'), stable=readFileSync('index.html','utf8');
+  assert.match(beta, /<html[^>]*data-landscape-beta/);
+  assert.match(beta, /BETA 49/);
+  assert.doesNotMatch(stable, /data-landscape-beta/);
+  const css=readFileSync('app/styles/application.css','utf8');
+  assert.match(css, /@media screen and \(orientation: landscape\) and \(min-width: 600px\)/);
+  const layout=readFileSync('app/features/label-and-photo.js','utf8');
+  const scanner=readFileSync('app/features/scanner-and-product-search.js','utf8');
+  for(const source of [layout,scanner]) assert.match(source,/hasAttribute\('data-landscape-beta'\)/);
+  assert.match(scanner,/root\.dataset\.layout==='mobile'&&searchLandscapeQuery\.matches/);
+});
